@@ -616,6 +616,7 @@ SEED_ROWS: dict[str, list[dict[str, Any]]] = {
   '负责人': '标注工具样例3',
   '生效版本': '标注工具样例3',
   '备注说明': '标注工具样例3'}],
+    "word_acceptance": [],
     "threshold": [{'id': 1,
   'status': '草稿',
   'pending': True,

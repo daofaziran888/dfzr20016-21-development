@@ -62,6 +62,8 @@ class InquiryService(BaseModuleService):
             pred_rows = store.rows("intent_predict")
             pred_id = max((int(row.get("id", 0)) for row in pred_rows), default=0) + 1
             now = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M")
+            origin = result.get("命中来源") or {}
+            association = result.get("验收报告") or {}
             pred_rows.append({
                 "id": pred_id,
                 "原始咨询": text,
@@ -71,6 +73,13 @@ class InquiryService(BaseModuleService):
                 "登记编号": f"INTE-{pred_id:04d}",
                 "负责人": inquiry.get("负责人", ""),
                 "生效版本": "v1.0",
+                "命中词号": origin.get("词号", ""),
+                "命中关键词": origin.get("关键词", result.get("参考样本", "")),
+                "命中来源": origin.get("来源", ""),
+                "验收报告编号": association.get("验收报告编号", ""),
+                "验收范围": association.get("范围", ""),
+                "验收阶段": association.get("阶段", ""),
+                "需重新试算": bool(association.get("须重新试算")),
                 "备注说明": f"自动触发预测 咨询INQU-{inquiry['id']:04d}"
                 + (" | 需人工复核" if needs_review else ""),
                 "status": "草稿",

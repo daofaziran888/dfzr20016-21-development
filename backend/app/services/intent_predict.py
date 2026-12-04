@@ -79,8 +79,9 @@ class IntentPredictService(BaseModuleService):
             if row.get("status") == "已确认"
         ]
 
-        # 构建类别→关键词映射
+        # 构建类别→关键词映射，同时保留每条词的出处（词库验收报告或线上旧词库）。
         cat_keywords: dict[str, list[str]] = {}
+        origins: dict[tuple[str, str], dict[str, Any]] = {}
         for cat in categories:
             cat_name = cat.get("类别名称", "")
             if cat_name not in cat_keywords:
@@ -93,7 +94,18 @@ class IntentPredictService(BaseModuleService):
         for kw in keywords:
             cat_name = kw.get("所属类别", "")
             if cat_name in cat_keywords:
-                cat_keywords[cat_name].append(kw.get("关键词", ""))
+                term = kw.get("关键词", "")
+                cat_keywords[cat_name].append(term)
+                origins[(cat_name, term)] = {
+                    "词号": kw.get("词号") or kw.get("登记编号") or f"KW-{kw.get('id')}",
+                    "关键词": term,
+                    "类别": cat_name,
+                    "来源": (f"验收报告 {kw['验收报告编号']}"
+                             if kw.get("验收报告编号")
+                             else (kw.get("出处") or "线上旧词库")),
+                    "验收报告编号": kw.get("验收报告编号") or None,
+                    "词库版本": kw.get("词库版本") or kw.get("生效版本") or None,
+                }
 
         # 构建训练样本：每个类别的关键词作为文档
         examples: list[tuple[str, str]] = []
@@ -151,14 +163,42 @@ class IntentPredictService(BaseModuleService):
         margin = _get_threshold("confidence_margin", 0.05)
         certain = best_score >= min_conf and best_score - runner_up_score >= margin
 
+        origin = origins.get((best_label, best_sample)) if best_sample else None
+        if origin is None:
+            origin = {"关键词": best_sample, "类别": best_label, "来源": "训练样本"}
+        association = self._acceptance_association(best_label, text)
+        if association is not None:
+            # 关联报告只记录验收状态，不覆盖实际命中词的真实出处：
+            # 词包上架前命中的是线上旧词库，发布后仍要能回查原出处。
+            origin = {**origin, "验收关联": association}
+
         return {
             "预测分类": best_label if certain else f"{best_label}(低置信度)",
             "置信度分数": round(best_score, 4),
             "参考样本": best_sample,
+            "命中来源": origin,
+            "验收报告": association,
             "需人工复核": not certain,
             "备选分类": ranked[1] if len(ranked) > 1 else None,
             "备选分数": round(runner_up_score, 4) if len(ranked) > 1 else 0.0,
         }
+
+    @staticmethod
+    def _acceptance_association(category: str, text: str) -> dict[str, Any] | None:
+        """把实际用词关联到词库验收报告；未命中验收范围时返回 None。"""
+        from app.services.word_acceptance import WordAcceptanceService
+        svc = WordAcceptanceService()
+        lowered = text.casefold()
+        if any(term in lowered for term in ("退款", "退费")):
+            scope = "退款"
+        elif any(term in lowered for term in ("到账", "到帐", "入账")):
+            scope = "到账"
+        else:
+            return None
+        association = svc.association_for_scope(scope)
+        if association is None:
+            return None
+        return association
 
     def compute_model_stats(self) -> dict[str, Any]:
         """基于已确认的预测结果和人工复核计算模型统计数据。"""

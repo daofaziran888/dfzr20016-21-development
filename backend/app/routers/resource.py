@@ -94,5 +94,9 @@ def create_entry(module: str, payload: EntryPayload) -> ActionResult:
 @router.post("/{module}/{entry_id}/actions", response_model=ActionResult)
 def run_action(module: str, entry_id: int, payload: ActionPayload) -> ActionResult:
     service = require_service(module)
+    # 备注可作为动作的业务输入（例如验收报告中登记的客户原话），默认保持只读语义。
+    remark = payload.remark.strip() if isinstance(payload.remark, str) else None
+    if remark and hasattr(service, "set_action_input"):
+        service.set_action_input(entry_id, remark)
     entry, message = service.run_action(entry_id, payload.action.strip())
     return ActionResult(ok=entry is not None, message=message, entry=entry)

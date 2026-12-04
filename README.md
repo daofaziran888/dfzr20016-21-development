@@ -11,7 +11,7 @@
 .
 ├── frontend/                 Vue 3 + Vite + TypeScript 前端
 │   ├── src/views/WorkbenchView.vue|tsx  全部模块共享工作台
-│   ├── src/data/modules.ts              18个业务模块配置
+│   ├── src/data/modules.ts              业务模块配置（含词库验收报告）
 │   ├── src/api/              统一请求封装
 │   └── vite.config.ts        dev server 配置（open: false）
 ├── backend/                  FastAPI（Python） 后端
@@ -68,6 +68,40 @@ npm run dev
 | 知识条目 | `knowledge` | 知识库 | 条目标题、所属分类、内容摘要 |
 | 标注工具 | `label_tool` | 标注数据 | 原始文本、标注类别、标注人员 |
 | 阈值配置 | `threshold` | 配置参数 | 参数名称、当前阈值、生效时间 |
+| 词库验收报告 | `word_acceptance` | 验收报告 | 词包名称、词包版本、来源、退款/到账范围、当前阶段 |
+
+## 词库验收报告
+
+售后词包不能直接交给其他班组：先在「词库验收报告」登记交换包，再由主管对照客户
+原话分别试算退款、到账两个范围。试算只读线上词库，不改变原词条或优先级；只有
+某个范围验收通过并单独上架后，线上关键词库才更新为词包版本。流程要点：
+
+- 交换包每条词要能对照出词号、类别、出处和原权重。缺权重、缺出处或使用已停用
+  类别的行只登记为排除行，不参与试算和发布。
+- 退款与到账各自独立试算、验收和上架，退款不能借用同报告里到账的验收结论。
+- 验收会冻结该范围“实际词条资格”作基线。待发布期间线上词条（例如退款使用的
+  K9）被替换，该范围退回「须重新试算」，另一个范围的上架不受影响。
+- 发布后写入生效证据（报告编号、词包版本、上架词条）；意图预测记录命中词号、
+  命中来源和验收报告编号，旧预测的命中来源在发布后仍可回查。
+- 同一词包的重复上传、授权恢复只登记同一来源，不改变上架状态；已撤回的上架不
+  能通过重试、重复上传或授权恢复重新生效。
+
+程序接口在 `/api/word_acceptance`：
+
+| 接口 | 说明 |
+| --- | --- |
+| `POST /api/word_acceptance/packs` | 导入交换包（明细随请求体） |
+| `GET /api/word_acceptance/{id}/scopes` | 查看退款/到账的可用范围与冲突 |
+| `POST /api/word_acceptance/{id}/trial` | 用客户原话试算指定范围 |
+| `POST /api/word_acceptance/{id}/accept` | 验收指定范围 |
+| `POST /api/word_acceptance/{id}/publish` | 上架指定范围并写生效证据 |
+| `POST /api/word_acceptance/{id}/cancel` | 撤回上架 |
+| `POST /api/word_acceptance/{id}/restore` | 授权恢复（只登记同一来源） |
+| `POST /api/word_acceptance/{id}/duplicate` | 重复上传（只登记同一来源） |
+| `POST /api/word_acceptance/{id}/check` | 检查哪些范围可用、哪些须重新试算 |
+
+共享工作台里也可以直接在「词库验收报告」登记：备注说明粘贴交换包明细 JSON 即
+触发导入。
 
 ## 约定
 
